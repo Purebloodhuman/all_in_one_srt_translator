@@ -57,7 +57,11 @@ export default function SubtitleBlock({
   const statusClass = blockStatus ? styles[blockStatus] : '';
 
   return (
-    <div className={`${styles.block} ${statusClass} ${isSelected ? styles.selected : ''}`}>
+    <div
+      id={`block-${block.id}`}
+      data-block-id={block.id}
+      className={`${styles.block} ${statusClass} ${isSelected ? styles.selected : ''}`}
+    >
       {/* Selection + ID */}
       <div className={styles.blockHeader}>
         <label className={styles.checkbox}>
@@ -69,6 +73,15 @@ export default function SubtitleBlock({
           <span className={styles.checkboxCustom} />
         </label>
         <span className={styles.blockId}>#{block.id}</span>
+        
+        <button
+          type="button"
+          className={styles.playBtn}
+          title="Play this subtitle segment"
+          onClick={() => dispatch({ type: 'TRIGGER_SEEK', payload: { timeMs: block.startMs } })}
+        >
+          ▶
+        </button>
         
         {/* Block status indicators */}
         {blockStatus === 'translating' && <div className="spinner spinner-sm" />}

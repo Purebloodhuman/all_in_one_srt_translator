@@ -125,95 +125,128 @@ export function createTranslationProvider(config) {
     await semaphore.acquire();
     
     try {
-      await waitForKey();
+      const maxRetries = 5;
+      let attempt = 0;
+      let lastError = null;
       
-      const keyInfo = keyPool.getNextKey(rpm);
-      
-      if (!keyInfo) {
-        throw {
-          type: ERROR_TYPES.QUOTA_EXCEEDED,
-          message: 'All API keys exhausted. Please add more keys or wait until quota resets.',
-        };
-      }
-
-      // Record the request
-      keyPool.recordRequest(keyInfo.index);
-
-      onProgress?.({
-        type: 'translating',
-        message: `Translating batch ${batchIndex + 1} of ${totalBatches}...`,
-        completedBlocks,
-        totalBlocks,
-        currentBatch: batchIndex + 1,
-        totalBatches,
-        keyStatus: keyPool.getStatus(),
-      });
-
-      let result;
-      
-      if (provider === 'gemini') {
-        result = await geminiTranslateBatch(keyInfo.key, model, blocks);
-      } else {
-        // Custom provider - to be implemented
-        throw new Error('Custom provider not yet configured');
-      }
-
-      completedBlocks += blocks.length;
-      
-      onBatchComplete?.({
-        batchIndex,
-        result,
-        completedBlocks,
-        totalBlocks,
-      });
-
-      onProgress?.({
-        type: 'progress',
-        completedBlocks,
-        totalBlocks,
-        percentage: Math.round((completedBlocks / totalBlocks) * 100),
-        eta: getETA(),
-      });
-
-      return { batchIndex, result, success: true };
-      
-    } catch (error) {
-      // Handle key-specific errors
-      const keyInfo = keyPool.getNextKey(rpm);
-      
-      if (error.type === ERROR_TYPES.QUOTA_EXCEEDED && keyInfo) {
-        keyPool.markExhausted(keyInfo.index);
+      while (attempt <= maxRetries) {
+        if (signal?.aborted) throw new Error('Translation cancelled');
         
-        const status = keyPool.getStatus();
+        await waitForKey();
         
-        if (status.active > 0) {
-          onKeySwitch?.({
-            exhaustedKeyIndex: keyInfo.index,
-            remainingKeys: status.active,
-            message: `Key ${keyInfo.index + 1} quota reached. Switching to next key... (${status.active} keys remaining)`,
-          });
+        const keyInfo = keyPool.getNextKey(rpm);
+        if (!keyInfo) {
+          throw {
+            type: ERROR_TYPES.QUOTA_EXCEEDED,
+            message: 'All API keys exhausted. Please add more keys or wait until quota resets.',
+          };
+        }
+
+        // Record the request timestamp to enforce RPM spacing!
+        keyPool.recordRequest(keyInfo.index);
+        
+        onProgress?.({
+          type: 'translating',
+          message: `Translating batch ${batchIndex + 1} of ${totalBatches}...${attempt > 0 ? ` (Retry ${attempt}/${maxRetries})` : ''}`,
+          completedBlocks,
+          totalBlocks,
+          currentBatch: batchIndex + 1,
+          totalBatches,
+          keyStatus: keyPool.getStatus(),
+        });
+
+        try {
+          let result;
+          if (provider === 'gemini') {
+            result = await geminiTranslateBatch(keyInfo.key, model, blocks);
+          } else {
+            throw new Error('Custom provider not yet configured');
+          }
+
+          completedBlocks += blocks.length;
           
-          // Retry with a different key
-          semaphore.release();
-          return translateOneBatch(blocks, batchIndex, totalBatches);
+          onBatchComplete?.({
+            batchIndex,
+            result,
+            completedBlocks,
+            totalBlocks,
+          });
+
+          onProgress?.({
+            type: 'progress',
+            completedBlocks,
+            totalBlocks,
+            percentage: Math.round((completedBlocks / totalBlocks) * 100),
+            eta: getETA(),
+          });
+
+          return { batchIndex, result, success: true };
+
+        } catch (error) {
+          lastError = error;
+
+          if (error.message === 'Translation cancelled' || signal?.aborted) {
+            throw error;
+          }
+
+          // Key-specific quota/auth errors should immediately mark the key and rotate/fail
+          if (error.type === ERROR_TYPES.QUOTA_EXCEEDED) {
+            keyPool.markExhausted(keyInfo.index);
+            const status = keyPool.getStatus();
+            if (status.active > 0) {
+              onKeySwitch?.({
+                exhaustedKeyIndex: keyInfo.index,
+                remainingKeys: status.active,
+                message: `Key ${keyInfo.index + 1} quota reached. Switching to next key... (${status.active} keys remaining)`,
+              });
+              // Continue to next attempt using the next active key
+              attempt++;
+              continue;
+            } else {
+              throw error; // All keys exhausted, bubble up
+            }
+          }
+
+          if (error.type === ERROR_TYPES.AUTH_ERROR) {
+            keyPool.markInvalid(keyInfo.index);
+            const status = keyPool.getStatus();
+            if (status.active > 0) {
+              attempt++;
+              continue;
+            } else {
+              throw error;
+            }
+          }
+
+          // Other errors (INVALID_RESPONSE, RATE_LIMITED, NETWORK_ERROR, SERVER_ERROR)
+          onError?.({
+            type: error.type || ERROR_TYPES.UNKNOWN,
+            message: `Batch ${batchIndex + 1} attempt ${attempt + 1} failed: ${error.message}`,
+            batchIndex,
+            blocksAffected: blocks.length,
+            isRetry: true,
+          });
+
+          attempt++;
+          if (attempt <= maxRetries) {
+            // Apply exponential backoff delay before retrying (max 8 seconds)
+            const delay = Math.min(1000 * Math.pow(2, attempt - 1), 8000);
+            await sleep(delay);
+          }
         }
       }
-      
-      if (error.type === ERROR_TYPES.AUTH_ERROR && keyInfo) {
-        keyPool.markInvalid(keyInfo.index);
-      }
 
-      failedBatches.push({ batchIndex, blocks, error });
-      
+      // If we exit the loop, all attempts failed
+      failedBatches.push({ batchIndex, blocks, error: lastError });
       onError?.({
-        type: error.type || ERROR_TYPES.UNKNOWN,
-        message: error.message || 'Unknown error occurred',
+        type: lastError.type || ERROR_TYPES.UNKNOWN,
+        message: lastError.message || 'Unknown error occurred',
         batchIndex,
         blocksAffected: blocks.length,
       });
 
-      return { batchIndex, error, success: false };
-      
+      return { batchIndex, error: lastError, success: false };
+
     } finally {
       semaphore.release();
     }

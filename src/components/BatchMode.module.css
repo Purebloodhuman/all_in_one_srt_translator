@@ -97,3 +97,26 @@
   display: flex;
   gap: 12px;
 }
+
+.removeFileBtn {
+  background: transparent;
+  border: none;
+  color: var(--text-tertiary);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-left: 8px;
+  transition: all var(--transition-fast);
+}
+
+.removeFileBtn:hover {
+  background: var(--error-light);
+  color: var(--error);
+}
+

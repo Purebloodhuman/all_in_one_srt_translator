@@ -24,6 +24,7 @@ const initialState = {
   batchSize: QUICK_MODE_DEFAULTS.batchSize,
   concurrency: QUICK_MODE_DEFAULTS.concurrency,
   keyStrategy: QUICK_MODE_DEFAULTS.keyStrategy,
+  stripStyles: false,
   
   // Custom model
   customEndpoint: '',
@@ -71,6 +72,8 @@ function appReducer(state, action) {
       return { ...state, concurrency: action.payload };
     case 'SET_KEY_STRATEGY':
       return { ...state, keyStrategy: action.payload };
+    case 'SET_STRIP_STYLES':
+      return { ...state, stripStyles: action.payload };
     case 'SET_CUSTOM_ENDPOINT':
       return { ...state, customEndpoint: action.payload };
     case 'SET_CUSTOM_API_KEY':
@@ -95,8 +98,7 @@ function appReducer(state, action) {
 export function AppProvider({ children }) {
   const [state, dispatch] = useReducer(appReducer, initialState);
 
-  // Load settings from localStorage on mount
-  useEffect(() => {
+  const initializeApp = useCallback(() => {
     try {
       const savedTheme = localStorage.getItem('srt_theme') || 'dark';
       const savedApiKeys = loadKeysFromStorage();
@@ -109,6 +111,7 @@ export function AppProvider({ children }) {
       const savedCustomEndpoint = localStorage.getItem('srt_custom_endpoint') || '';
       const savedCustomApiKey = localStorage.getItem('srt_custom_api_key') || '';
       const savedStorageMode = localStorage.getItem('srt_storage_mode') || 'local';
+      const savedStripStyles = localStorage.getItem('srt_strip_styles') === 'true';
 
       dispatch({
         type: 'INITIALIZE',
@@ -124,12 +127,32 @@ export function AppProvider({ children }) {
           customEndpoint: savedCustomEndpoint,
           customApiKey: savedCustomApiKey,
           storageMode: savedStorageMode,
+          stripStyles: savedStripStyles,
         },
       });
     } catch {
       dispatch({ type: 'INITIALIZE', payload: {} });
     }
   }, []);
+
+  // Load settings from localStorage on mount and pageshow (bfcache/navigation)
+  useEffect(() => {
+    initializeApp();
+
+    const handlePageShow = (e) => {
+      initializeApp();
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pageshow', handlePageShow);
+    }
+
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pageshow', handlePageShow);
+      }
+    };
+  }, [initializeApp]);
 
   // Persist settings to localStorage on change
   useEffect(() => {
@@ -147,6 +170,7 @@ export function AppProvider({ children }) {
       localStorage.setItem('srt_custom_endpoint', state.customEndpoint);
       localStorage.setItem('srt_custom_api_key', state.customApiKey);
       localStorage.setItem('srt_storage_mode', state.storageMode);
+      localStorage.setItem('srt_strip_styles', String(state.stripStyles));
     } catch (e) {
       console.error('Failed to persist settings:', e);
     }

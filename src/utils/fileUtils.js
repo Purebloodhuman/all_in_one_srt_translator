@@ -52,6 +52,19 @@ export function getTranslatedFilename(originalName, langCode = 'my') {
 }
 
 /**
+ * Generate edited filename from original for Editor Mode
+ * @param {string} originalName 
+ * @returns {string} Edited filename (e.g., "movie.edited.srt")
+ */
+export function getEditedFilename(originalName) {
+  const lastDot = originalName.lastIndexOf('.');
+  if (lastDot === -1) return `${originalName}.edited.srt`;
+  
+  const baseName = originalName.substring(0, lastDot);
+  return `${baseName}.edited.srt`;
+}
+
+/**
  * Read an uploaded file as text
  * @param {File} file 
  * @returns {Promise<string>}

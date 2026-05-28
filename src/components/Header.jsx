@@ -1,10 +1,12 @@
 'use client';
 
 import { useApp } from '@/context/AppContext';
+import { useEditor } from '@/context/EditorContext';
 import styles from './Header.module.css';
 
 export default function Header() {
   const { state, dispatch } = useApp();
+  const { state: editorState, dispatch: editorDispatch } = useEditor();
 
   return (
     <header className={styles.header}>
@@ -26,6 +28,20 @@ export default function Header() {
             id="btn-back-home"
           >
             ← Home
+          </button>
+        )}
+
+        {state.appMode && editorState.files.length > 0 && (
+          <button
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              if (confirm('Are you sure you want to clear your current workspace? Unsaved changes will be lost.')) {
+                editorDispatch({ type: 'CLEAR_ALL' });
+              }
+            }}
+            id="btn-clear-workspace"
+          >
+            🧹 New Translation
           </button>
         )}
 

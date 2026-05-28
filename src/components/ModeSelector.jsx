@@ -61,6 +61,28 @@ export default function ModeSelector() {
           </div>
           <span className={styles.cardArrow}>→</span>
         </button>
+
+        <button
+          className={`${styles.card} ${styles.editorCard}`}
+          onClick={() => dispatch({ type: 'SET_APP_MODE', payload: 'editor' })}
+          id="mode-editor"
+        >
+          <div className={styles.cardIcon}>🎬</div>
+          <div className={styles.cardContent}>
+            <h3 className={styles.cardTitle}>Editor Mode</h3>
+            <p className={styles.cardDescription}>
+              Edit SRT subtitle files and preview changes in real-time. No translation.
+            </p>
+            <ul className={styles.featureList}>
+              <li>Upload single or multiple SRT files</li>
+              <li>Edit text, durations, and timestamps</li>
+              <li>Synchronize with local video player</li>
+              <li>Add, delete, merge, or split segments</li>
+              <li>Download edited SRT files directly</li>
+            </ul>
+          </div>
+          <span className={styles.cardArrow}>→</span>
+        </button>
       </div>
     </div>
   );

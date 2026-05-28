@@ -6,17 +6,25 @@ import styles from './FileTabs.module.css';
 export default function FileTabs() {
   const { state, dispatch } = useEditor();
 
-  if (state.files.length <= 1) return null;
+  if (state.files.length === 0) return null;
 
   return (
     <div className={styles.container}>
       <div className={styles.tabs}>
         {state.files.map(file => (
-          <button
+          <div
             key={file.id}
             className={`${styles.tab} ${file.id === state.activeFileId ? styles.active : ''}`}
             onClick={() => dispatch({ type: 'SET_ACTIVE_FILE', payload: file.id })}
             id={`tab-${file.id}`}
+            role="tab"
+            aria-selected={file.id === state.activeFileId}
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                dispatch({ type: 'SET_ACTIVE_FILE', payload: file.id });
+              }
+            }}
           >
             <span className={styles.tabName}>{file.filename}</span>
             {file.status === 'translating' && (
@@ -34,6 +42,7 @@ export default function FileTabs() {
               </span>
             )}
             <button
+              type="button"
               className={styles.closeBtn}
               onClick={(e) => {
                 e.stopPropagation();
@@ -43,7 +52,7 @@ export default function FileTabs() {
             >
               ×
             </button>
-          </button>
+          </div>
         ))}
       </div>
     </div>

@@ -15,6 +15,7 @@ export default function TranslationModeSelector({ onStart }) {
   const [advConcurrency, setAdvConcurrency] = useState(state.concurrency);
   const [advModel, setAdvModel] = useState(state.model);
   const [advKeyStrategy, setAdvKeyStrategy] = useState(state.keyStrategy);
+  const [advStripStyles, setAdvStripStyles] = useState(state.stripStyles || false);
 
   const models = getAllModels();
   const keyCount = state.apiKeys.length;
@@ -32,6 +33,7 @@ export default function TranslationModeSelector({ onStart }) {
       dispatch({ type: 'SET_BATCH_SIZE', payload: QUICK_MODE_DEFAULTS.batchSize });
       dispatch({ type: 'SET_CONCURRENCY', payload: QUICK_MODE_DEFAULTS.concurrency });
       dispatch({ type: 'SET_KEY_STRATEGY', payload: QUICK_MODE_DEFAULTS.keyStrategy });
+      dispatch({ type: 'SET_STRIP_STYLES', payload: false });
     } else {
       dispatch({ type: 'SET_TRANSLATION_MODE', payload: 'advanced' });
       dispatch({ type: 'SET_MODEL', payload: advModel });
@@ -39,6 +41,7 @@ export default function TranslationModeSelector({ onStart }) {
       dispatch({ type: 'SET_BATCH_SIZE', payload: advBatch });
       dispatch({ type: 'SET_CONCURRENCY', payload: advConcurrency });
       dispatch({ type: 'SET_KEY_STRATEGY', payload: advKeyStrategy });
+      dispatch({ type: 'SET_STRIP_STYLES', payload: advStripStyles });
     }
 
     onStart?.();
@@ -201,6 +204,22 @@ export default function TranslationModeSelector({ onStart }) {
               </div>
             </div>
           )}
+
+          {/* Strip Styles Option */}
+          <div className={styles.field}>
+            <label className={styles.checkboxLabel}>
+              <input
+                type="checkbox"
+                checked={advStripStyles}
+                onChange={e => setAdvStripStyles(e.target.checked)}
+                id="checkbox-strip-styles"
+              />
+              <span className={styles.checkboxText}>
+                <strong>🧹 Strip Formatting Tags</strong>
+                <small>Remove styling tags (like &lt;i&gt;, &lt;b&gt;, &lt;u&gt;) before translation to ensure plain Myanmar output.</small>
+              </span>
+            </label>
+          </div>
         </div>
       )}
 

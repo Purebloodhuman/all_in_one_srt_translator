@@ -90,7 +90,13 @@ export default function BatchMode() {
       });
 
       try {
-        const { results, failed, stats } = await provider.translateAll(file.originalBlocks);
+        const blocksToTranslate = appState.stripStyles
+          ? file.originalBlocks.map(b => ({
+              ...b,
+              text: b.text.replace(/<\/?[a-zA-Z][^>]*>/g, '')
+            }))
+          : file.originalBlocks;
+        const { results, failed, stats } = await provider.translateAll(blocksToTranslate);
 
         const status = failed.length > 0 ? 'error' : 'translated';
         editorDispatch({
@@ -230,6 +236,16 @@ export default function BatchMode() {
                 <span className="badge badge-neutral">Queued</span>
               )}
             </div>
+            {!translating && (
+              <button
+                type="button"
+                className={styles.removeFileBtn}
+                onClick={() => editorDispatch({ type: 'REMOVE_FILE', payload: file.id })}
+                title={`Remove ${file.filename}`}
+              >
+                ×
+              </button>
+            )}
           </div>
         ))}
       </div>

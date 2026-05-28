@@ -1,5 +1,5 @@
 .container {
-  max-width: 900px;
+  max-width: 1100px;
   margin: 0 auto;
   padding: 60px 24px;
   animation: fadeIn 0.6s ease forwards;
@@ -29,11 +29,11 @@
 
 .cards {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 24px;
 }
 
-@media (max-width: 700px) {
+@media (max-width: 960px) {
   .cards {
     grid-template-columns: 1fr;
   }
@@ -147,4 +147,8 @@
 
 .batchCard:hover {
   border-color: #f59e0b;
+}
+
+.editorCard:hover {
+  border-color: #10b981;
 }

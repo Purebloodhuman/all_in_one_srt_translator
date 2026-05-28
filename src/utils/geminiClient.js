@@ -30,12 +30,17 @@ function classifyError(error, status) {
   }
   
   switch (status) {
-    case 429:
-      // Check if it's quota exceeded vs rate limited
-      if (error.message?.toLowerCase().includes('quota')) {
-        return ERROR_TYPES.QUOTA_EXCEEDED;
+    case 429: {
+      const msg = error.message?.toLowerCase() || '';
+      // Check if it is a per-minute rate limit vs a daily quota limit
+      if (msg.includes('per minute') || msg.includes('minute') || msg.includes('qpm') || msg.includes('requests per')) {
+        if (msg.includes('per day') || msg.includes('daily') || msg.includes('day') || msg.includes('rpd')) {
+          return ERROR_TYPES.QUOTA_EXCEEDED;
+        }
+        return ERROR_TYPES.RATE_LIMITED;
       }
-      return ERROR_TYPES.RATE_LIMITED;
+      return ERROR_TYPES.QUOTA_EXCEEDED;
+    }
     case 401:
     case 403:
       if (error.message?.toLowerCase().includes('quota')) {
@@ -157,33 +162,8 @@ async function callGeminiAPI(apiKey, model, blocks) {
  * @param {number} maxRetries
  * @returns {Array} translated blocks [{id, text}]
  */
-export async function translateBatch(apiKey, model, blocks, maxRetries = 3) {
-  let lastError;
-  
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
-    try {
-      const result = await callGeminiAPI(apiKey, model, blocks);
-      return result;
-    } catch (error) {
-      lastError = error;
-      
-      // Don't retry on these errors
-      if (
-        error.type === ERROR_TYPES.QUOTA_EXCEEDED ||
-        error.type === ERROR_TYPES.AUTH_ERROR
-      ) {
-        throw error;
-      }
-      
-      // Retry with exponential backoff for retriable errors
-      if (attempt < maxRetries - 1) {
-        const delay = Math.min(1000 * Math.pow(2, attempt), 10000);
-        await new Promise(resolve => setTimeout(resolve, delay));
-      }
-    }
-  }
-  
-  throw lastError;
+export async function translateBatch(apiKey, model, blocks) {
+  return await callGeminiAPI(apiKey, model, blocks);
 }
 
 /**

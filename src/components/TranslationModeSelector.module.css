@@ -206,3 +206,38 @@
   font-size: 13px;
   padding: 0;
 }
+
+/* Checkbox field styling */
+.checkboxLabel {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  padding: 8px 4px;
+}
+
+.checkboxLabel input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+
+.checkboxText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.checkboxText strong {
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.checkboxText small {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  line-height: 1.4;
+}

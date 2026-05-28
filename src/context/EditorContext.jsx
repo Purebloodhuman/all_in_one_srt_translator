@@ -1,7 +1,7 @@
 'use client';
 
-import { createContext, useContext, useReducer, useCallback } from 'react';
-import { renumberBlocks, createEmptyBlock } from '@/utils/srtParser';
+import { createContext, useContext, useReducer, useCallback, useState, useEffect } from 'react';
+import { renumberBlocks, createEmptyBlock, msToTime } from '@/utils/srtParser';
 
 const EditorContext = createContext(null);
 
@@ -22,6 +22,7 @@ const EditorContext = createContext(null);
 const initialState = {
   files: [],         // Array of file states
   activeFileId: null, // Currently active file tab
+  seekTrigger: null,  // { timeMs, timestamp }
   undoStack: [],
   redoStack: [],
 };
@@ -42,6 +43,8 @@ function editorReducer(state, action) {
         translationProgress: { completed: 0, total: file.blocks.length, percentage: 0 },
         blockStatuses: {},
         selectedBlocks: [],
+        videoUrl: null,
+        videoName: null,
       }));
 
       const files = [...state.files, ...newFiles];
@@ -53,6 +56,14 @@ function editorReducer(state, action) {
     }
 
     case 'REMOVE_FILE': {
+      const fileToRemove = state.files.find(f => f.id === action.payload);
+      if (fileToRemove?.videoUrl) {
+        try {
+          URL.revokeObjectURL(fileToRemove.videoUrl);
+        } catch (e) {
+          console.error('Failed to revoke video object URL:', e);
+        }
+      }
       const files = state.files.filter(f => f.id !== action.payload);
       const activeFileId = state.activeFileId === action.payload
         ? files[0]?.id || null
@@ -277,6 +288,81 @@ function editorReducer(state, action) {
       };
     }
 
+    case 'SET_VIDEO_FILE': {
+      const { fileId, videoUrl, videoName } = action.payload;
+      return {
+        ...state,
+        files: state.files.map(f => {
+          if (f.id !== fileId) return f;
+          if (f.videoUrl && f.videoUrl !== videoUrl) {
+            try { URL.revokeObjectURL(f.videoUrl); } catch (e) {}
+          }
+          return { ...f, videoUrl, videoName };
+        }),
+      };
+    }
+
+    case 'REMOVE_VIDEO_FILE': {
+      const { fileId } = action.payload;
+      return {
+        ...state,
+        files: state.files.map(f => {
+          if (f.id !== fileId) return f;
+          if (f.videoUrl) {
+            try { URL.revokeObjectURL(f.videoUrl); } catch (e) {}
+          }
+          return { ...f, videoUrl: null, videoName: null };
+        }),
+      };
+    }
+
+    case 'TRIGGER_SEEK': {
+      const { timeMs } = action.payload;
+      return {
+        ...state,
+        seekTrigger: { timeMs, timestamp: Date.now() },
+      };
+    }
+
+    case 'SHIFT_TIMESTAMPS': {
+      const { fileId, offsetMs, rangeType, startId, endId } = action.payload;
+      return {
+        ...state,
+        files: state.files.map(f => {
+          if (f.id !== fileId) return f;
+          
+          const shiftBlock = (b) => {
+            const newStartMs = Math.max(0, b.startMs + offsetMs);
+            const newEndMs = Math.max(0, b.endMs + offsetMs);
+            return {
+              ...b,
+              startMs: newStartMs,
+              endMs: newEndMs,
+              startTime: msToTime(newStartMs),
+              endTime: msToTime(newEndMs),
+            };
+          };
+
+          const checkShouldShift = (blockId) => {
+            if (rangeType === 'all') return true;
+            if (rangeType === 'range') return blockId >= startId && blockId <= endId;
+            if (rangeType === 'from') return blockId >= startId;
+            return false;
+          };
+
+          const originalBlocks = f.originalBlocks.map(b =>
+            checkShouldShift(b.id) ? shiftBlock(b) : b
+          );
+          
+          const translatedBlocks = f.translatedBlocks.map(b =>
+            checkShouldShift(b.id) ? shiftBlock(b) : b
+          );
+
+          return { ...f, originalBlocks, translatedBlocks };
+        }),
+      };
+    }
+
     case 'CLEAR_ALL':
       return { ...initialState };
 
@@ -284,7 +370,7 @@ function editorReducer(state, action) {
       return {
         ...state,
         files: action.payload.files,
-        activeFileId: action.payload.files[0]?.id || null,
+        activeFileId: action.payload.activeFileId || action.payload.files[0]?.id || null,
       };
     }
 
@@ -295,6 +381,73 @@ function editorReducer(state, action) {
 
 export function EditorProvider({ children }) {
   const [state, dispatch] = useReducer(editorReducer, initialState);
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  const loadProject = useCallback(() => {
+    try {
+      const savedFilesStr = localStorage.getItem('srt_files');
+      const savedActiveId = localStorage.getItem('srt_active_file_id');
+      
+      if (savedFilesStr) {
+        const files = JSON.parse(savedFilesStr);
+        // Ensure all files have videoUrl set to null on load
+        const sanitizedFiles = files.map(f => ({ ...f, videoUrl: null }));
+        
+        dispatch({
+          type: 'LOAD_PROJECT',
+          payload: {
+            files: sanitizedFiles,
+            activeFileId: savedActiveId || null
+          }
+        });
+      }
+    } catch (e) {
+      console.error('Failed to load project from localStorage:', e);
+    } finally {
+      setIsLoaded(true);
+    }
+  }, []);
+
+  // Load project from localStorage on mount and pageshow (bfcache/navigation)
+  useEffect(() => {
+    loadProject();
+
+    const handlePageShow = (e) => {
+      loadProject();
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pageshow', handlePageShow);
+    }
+
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pageshow', handlePageShow);
+      }
+    };
+  }, [loadProject]);
+
+  // Persist project to localStorage on change
+  useEffect(() => {
+    if (!isLoaded) return;
+    
+    try {
+      // Remove videoUrl references before persisting to local storage
+      const sanitizedFiles = state.files.map(f => {
+        const { videoUrl, ...rest } = f;
+        return { ...rest, videoUrl: null };
+      });
+      
+      localStorage.setItem('srt_files', JSON.stringify(sanitizedFiles));
+      if (state.activeFileId) {
+        localStorage.setItem('srt_active_file_id', state.activeFileId);
+      } else {
+        localStorage.removeItem('srt_active_file_id');
+      }
+    } catch (e) {
+      console.error('Failed to persist project to localStorage:', e);
+    }
+  }, [state.files, state.activeFileId, isLoaded]);
 
   const getActiveFile = useCallback(() => {
     return state.files.find(f => f.id === state.activeFileId) || null;
